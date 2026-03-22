@@ -1,0 +1,28 @@
+
+Findings:
+
+[P1] Voice enumeration callback mutates shared processor state from the worker thread without synchronization.
+AVSpeechTTSEngine::enumerateVoicesAsync invokes its callback directly on the TTS worker thread, and that callback writes voices plus default step voice IDs in onVoicesReady. The UI timer and audio path read voices concurrently, so this is a real cross-thread data race and can produce undefined behavior. At minimum, voice-list publication needs a lock or message-thread handoff before touching processor-owned state.
+Refs: AVSpeechTTSEngine.mm (line 88), PluginProcessor.cpp (line 63), PluginProcessor.cpp (line 432), TTSControlsComponent.cpp (line 251)
+
+[P1] Selected-step state is read on the audio thread and written on the UI thread with no synchronization.
+selectedStepIndex is a plain int. Mouse interaction updates it in setSelectedStepIndex, while processBlock indirectly consumes it via buildRuntimeStepConfig to decide whether to use live APVTS values or stored per-step values. That means playback behavior depends on an unsynchronized shared variable across threads.
+Refs: PluginProcessor.h (line 94), PluginProcessor.cpp (line 86), PluginProcessor.cpp (line 420), StepGridComponent.cpp (line 151)
+
+[P1] Synthesis cancellation is still effectively non-functional, so rapid edits can build a backlog of stale AVSpeech jobs.
+The worker now queues tasks in a deque, but cancelSynthesis() only flips state to Idle; it does not clear queued tasks or interrupt in-flight synthesis. ClipRepository protects cache commits with a generation check, but all stale jobs still run to completion and consume CPU/time. With phrase edits, trim-threshold sweeps, or multiple step prewarms, this can turn into seconds of wasted synthesis latency.
+Refs: AVSpeechTTSEngine.mm (line 33), AVSpeechTTSEngine.mm (line 42), AVSpeechTTSEngine.mm (line 124), AVSpeechTTSEngine.mm (line 264), ClipRepository.cpp (line 69)
+
+[P2] Step enabled state has two sources of truth, and one of them is mostly ignored.
+StepConfig stores enabled, it is serialized/restored, and saveActiveToStep() updates it, but runtime playback ignores it and always reads enabled state from APVTS. That duplication makes persistence and future refactors harder to reason about; one path can easily drift from the other without any compile-time signal.
+Refs: StepConfig.h (line 6), PluginProcessor.cpp (line 105), PluginProcessor.cpp (line 340), PluginProcessor.cpp (line 430)
+
+[P2] The editor recreates and reparses SVG step-tail assets on every repaint while playing.
+drawStepTail() parses XML and creates a new Drawable every paint, and the editor repaints at 15 Hz. This is avoidable UI-thread churn in the hottest visual path; caching the parsed drawables once in the editor would be much cheaper and cleaner.
+Refs: PluginEditor.cpp (line 133), PluginEditor.cpp (line 158), PluginEditor.cpp (line 164)
+
+[P3] Temporary file-based debug logging is still checked in and active in synthesis/cache code.
+The logging is not on the audio thread here, so it is not as severe as before, but shipping code still writes to /tmp/ttss2_debug.log from the clip repository and TTS engine. That adds unnecessary I/O, leaves a hidden runtime side effect, and makes profiling noisier.
+Refs: ClipRepository.cpp (line 2), ClipRepository.cpp (line 149), AVSpeechTTSEngine.mm (line 3), AVSpeechTTSEngine.mm (line 213)
+
+Residual risk: there are no tests covering step-state persistence, synthesis invalidation, or sequencer timing, so regressions in those areas would currently be caught only manually.

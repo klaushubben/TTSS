@@ -1,0 +1,58 @@
+Name,Identifier,Era,Introduced,Still Available,Quality Tier,Language,Character,Renamed From,Emoji
+Fred,com.apple.speech.synthesis.voice.Fred,MacinTalk3,System 7 (1991),Yes,Default,en-US,The original Mac voice; flat robotic male,,🖥️
+Ralph,com.apple.speech.synthesis.voice.Ralph,MacinTalk3,System 7 (1991),Yes,Default,en-US,Gruff older male; slightly lower than Fred,,🧔
+Kathy,com.apple.speech.synthesis.voice.Kathy,MacinTalk3,System 7 (1991),Yes,Default,en-US,Robotic female; thin and nasal,,👩‍💼
+Junior,com.apple.speech.synthesis.voice.Junior,MacinTalk3,System 7 (1991),Yes,Default,en-US,High-pitched child voice,,👦
+Albert,com.apple.speech.synthesis.voice.Albert,MacinTalk3,System 7 (1991),Yes,Default,en-US,Wobbly old man; quavering and nerdy,,🤓
+Whisper,com.apple.speech.synthesis.voice.Whisper,MacinTalk3,System 7 (1991),Yes,Default,en-US,Breathy whispered speech,,🤫
+Zarvox,com.apple.speech.synthesis.voice.Zarvox,MacinTalk3,System 7 (1991),Yes,Default,en-US,Robotic alien monotone,,🤖
+Trinoids,com.apple.speech.synthesis.voice.Trinoids,MacinTalk3,System 7 (1991),Yes,Default,en-US,Warbling alien trio effect,,👽
+Bahh,com.apple.speech.synthesis.voice.Bahh,MacinTalk3,System 7 (1991),Yes,Default,en-US,Sheep-like bleating speech,,🐑
+Bells,com.apple.speech.synthesis.voice.Bells,MacinTalk3,System 7 (1991),Yes,Default,en-US,Sung on bell-like tones,,🔔
+Boing,com.apple.speech.synthesis.voice.Boing,MacinTalk3,System 7 (1991),Yes,Default,en-US,Springy bouncing pitch effect,,🏀
+Bubbles,com.apple.speech.synthesis.voice.Bubbles,MacinTalk3,System 7 (1991),Yes,Default,en-US,Underwater gurgling speech,,🫧
+Cellos,com.apple.speech.synthesis.voice.Cellos,MacinTalk3,System 7 (1991),Yes,Default,en-US,Sung on cello-like tones,,🎻
+Organ,com.apple.speech.synthesis.voice.Organ,MacinTalk3,System 7 (1991),Yes,Default,en-US,Pipe organ musical speech,,🎹
+Bad News,com.apple.speech.synthesis.voice.Bad News,MacinTalk3,System 7 (1991),Yes,Default,en-US,Slow gloomy descending tone,,😰
+Good News,com.apple.speech.synthesis.voice.Good News,MacinTalk3,System 7 (1991),Yes,Default,en-US,Bright ascending cheerful tone,,😊
+Superstar,com.apple.speech.synthesis.voice.Superstar,MacinTalk3,System 7 (1991),Yes,Default,en-US,Breathy glamorous diva; singsong delivery,Princess,⭐
+Wobble,com.apple.speech.synthesis.voice.Wobble,MacinTalk3,System 7 (1991),Yes,Default,en-US,Unstable pitch-shifting; unhinged quality,Deranged,🥴
+Jester,com.apple.speech.synthesis.voice.Jester,MacinTalk3,System 7 (1991),Yes,Default,en-US,Manic laughing singsong delivery,Hysterical,🤡
+Alex,com.apple.speech.synthesis.voice.Alex,NSSpeech,Mac OS X 10.5 (2007),Removed (macOS 15),Enhanced,en-US,High-quality natural male; first to breathe,,🎙️
+Samantha,com.apple.voice.compact.en-US.Samantha,NSSpeech,Mac OS X 10.7 (2011),Yes,Default/Enhanced,en-US,Clear natural female; iOS Siri voice origin,,📱
+Victoria,com.apple.speech.synthesis.voice.Victoria,NSSpeech,Mac OS X 10.3 (2003),Removed,Default,en-US,Mature measured female,,👩‍🏫
+Tom,com.apple.speech.synthesis.voice.Tom,NSSpeech,Mac OS X 10.3 (2003),Removed (macOS 11),Default,en-US,Older-style male; deeper than Fred,,📻
+Vicki,com.apple.speech.synthesis.voice.Vicki,NSSpeech,Mac OS X 10.3 (2003),Yes,Default,en-US,Warm friendly female,,💁‍♀️
+Agnes,com.apple.speech.synthesis.voice.Agnes,NSSpeech,Mac OS X 10.3 (2003),Yes,Default,en-US,Elderly female; thin and reedy,,👓
+Bruce,com.apple.speech.synthesis.voice.Bruce,NSSpeech,Mac OS X 10.3 (2003),Yes,Default,en-US,Authoritative deep male,,🎩
+Fiona,com.apple.voice.compact.en-GB.Fiona,NSSpeech,Mac OS X 10.6 (2009),Yes,Default/Enhanced,en-GB (Scottish),Scottish English female; warm and clear,,🏴󠁧󠁢󠁳󠁣󠁴󠁿
+Daniel,com.apple.voice.compact.en-GB.Daniel,NSSpeech,Mac OS X 10.6 (2009),Yes,Default/Enhanced,en-GB,British male; polished RP accent,,🇬🇧
+Karen,com.apple.voice.super-compact.en-AU.Karen,NSSpeech,Mac OS X 10.6 (2009),Yes,Default/Enhanced,en-AU,Australian female; bright and clear,,🇦🇺
+Moira,com.apple.voice.super-compact.en-IE.Moira,NSSpeech,Mac OS X 10.6 (2009),Yes,Default/Enhanced,en-IE,Irish female; gentle lilting quality,,🇮🇪
+Veena,com.apple.voice.compact.en-IN.Veena,NSSpeech,Mac OS X 10.7 (2011),Yes,Default/Enhanced,en-IN,Indian English female; precise articulation,,🇮🇳
+Rishi,com.apple.voice.super-compact.en-IN.Rishi,NSSpeech,Mac OS X 10.7 (2011),Yes,Default/Enhanced,en-IN,Indian English male; measured delivery,,🧘
+Tessa,com.apple.voice.compact.en-ZA.Tessa,NSSpeech,Mac OS X 10.9 (2013),Yes,Default/Enhanced,en-ZA,South African English female,,🇿🇦
+Allison,com.apple.speech.synthesis.voice.Allison,NSSpeech,Mac OS X 10.7 (2011),Yes,Default,en-US,Neutral American female,,🌸
+Ava,com.apple.speech.synthesis.voice.Ava,NSSpeech,Mac OS X 10.9 (2013),Yes,Premium,en-US,High-quality natural female; premium tier,,💎
+Susan,com.apple.speech.synthesis.voice.Susan,NSSpeech,Mac OS X 10.7 (2011),Yes,Enhanced,en-GB,British female; warm and articulate,,🫖
+Nicky,com.apple.speech.synthesis.voice.Nicky,NSSpeech,Mac OS X 10.9 (2013),Yes,Enhanced,en-US,Youthful American female,,🌻
+Evan,com.apple.speech.synthesis.voice.Evan,NSSpeech,macOS 10.15 (2019),Yes,Enhanced,en-US,Young American male; neutral tone,,🧑
+Aaron,com.apple.speech.synthesis.voice.Aaron,NSSpeech,macOS 10.15 (2019),Yes,Enhanced,en-US,American male; warm baritone,,🎤
+Nathan,com.apple.speech.synthesis.voice.Nathan,NSSpeech,macOS 10.15 (2019),Yes,Enhanced,en-US,American male; clear and steady,,📘
+Joelle,com.apple.speech.synthesis.voice.Joelle,NSSpeech,macOS 11 (2020),Yes,Enhanced,en-US,American female; bright and expressive,,🎀
+Kate,com.apple.speech.synthesis.voice.Kate,NSSpeech,Mac OS X 10.6 (2009),Yes,Enhanced,en-GB,British female; crisp and precise,,📖
+Oliver,com.apple.speech.synthesis.voice.Oliver,NSSpeech,Mac OS X 10.6 (2009),Yes,Enhanced,en-GB,British male; friendly and warm,,🎭
+Serena,com.apple.speech.synthesis.voice.Serena,NSSpeech,Mac OS X 10.7 (2011),Yes,Enhanced,en-GB,British female; calm and composed,,🕊️
+Martha,com.apple.speech.synthesis.voice.Martha,NSSpeech,macOS 12 (2021),Yes,Enhanced,en-GB,British female; mature and authoritative,,📚
+Eddy,com.apple.eloquence.en-US.Eddy,Eloquence,macOS 13 (2022),Yes,Default,en-US,Youthful upbeat male; slightly nasal,,🛹
+Flo,com.apple.eloquence.en-US.Flo,Eloquence,macOS 13 (2022),Yes,Default,en-US,Friendly conversational female,,💐
+Grandma,com.apple.eloquence.en-US.Grandma,Eloquence,macOS 13 (2022),Yes,Default,en-US,Warm elderly female; gentle delivery,,👵
+Grandpa,com.apple.eloquence.en-US.Grandpa,Eloquence,macOS 13 (2022),Yes,Default,en-US,Gravelly elderly male; slow and kind,,👴
+Reed,com.apple.eloquence.en-US.Reed,Eloquence,macOS 13 (2022),Yes,Default,en-US,Thin reedy male; slightly robotic,,🎷
+Rocko,com.apple.eloquence.en-US.Rocko,Eloquence,macOS 13 (2022),Yes,Default,en-US,Gruff tough-sounding male,,🪨
+Sandy,com.apple.eloquence.en-US.Sandy,Eloquence,macOS 13 (2022),Yes,Default,en-US,Soft gentle female; relaxed pace,,🏖️
+Shelley,com.apple.eloquence.en-US.Shelley,Eloquence,macOS 13 (2022),Yes,Default,en-US,Clear articulate female; poised,,🐚
+Zoe,com.apple.speech.synthesis.voice.Zoe,AVSpeech,macOS 13 (2022),Yes,Premium,en-US,American female; smooth premium quality,,✨
+Jamie,com.apple.speech.synthesis.voice.Jamie,AVSpeech,macOS 14 (2023),Yes,Premium,en-US,American gender-neutral; modern Siri voice,,🌈
+Lee,com.apple.speech.synthesis.voice.Lee,AVSpeech,macOS 14 (2023),Yes,Premium,en-AU,Australian male; natural Siri-era voice,,🦘
+Matilda,com.apple.speech.synthesis.voice.Matilda,AVSpeech,macOS 14 (2023),Yes,Premium,en-AU,Australian female; warm natural delivery,,🌿

@@ -11,7 +11,10 @@ namespace ParamIDs
     inline constexpr const char* volume    = "volume";
     inline constexpr const char* trimThreshold = "trimThreshold";
     inline constexpr const char* numSteps  = "numSteps";
-    inline constexpr const char* stepDivision = "stepDivision";
+    inline juce::String stepDivision (int step)
+    {
+        return "stepDivision_" + juce::String (step);
+    }
 
     inline juce::String stepEnabled (int index)
     {
@@ -58,11 +61,14 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout
         "Steps",
         1, maxSteps, 4));
 
-    params.push_back (std::make_unique<juce::AudioParameterChoice> (
-        juce::ParameterID { ParamIDs::stepDivision, 1 },
-        "Step Length",
-        juce::StringArray { "1/1", "1/2", "1/2t", "1/4", "1/4t", "1/8", "1/8t", "1/16" },
-        3)); // default 1/4
+    for (int i = 0; i < maxSteps; ++i)
+    {
+        params.push_back (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { ParamIDs::stepDivision (i), 1 },
+            "Step " + juce::String (i + 1) + " Length",
+            juce::StringArray { "1/1", "1/2", "1/2t", "1/4", "1/4t", "1/8", "1/8t", "1/16" },
+            3)); // default 1/4
+    }
 
     for (int i = 0; i < maxSteps; ++i)
     {

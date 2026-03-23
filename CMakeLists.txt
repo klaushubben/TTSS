@@ -64,6 +64,7 @@ juce_add_binary_data(TTSS2_Assets
         assets/TrackNumBG_fill.svg
         assets/TrackNumBG.svg
         assets/Next.svg
+        assets/Next_grey.svg
         assets/Loop.svg
         assets/lilbubbles.svg
         assets/speakers-01.svg

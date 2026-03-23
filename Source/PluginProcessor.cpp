@@ -193,6 +193,25 @@ bool TTSS2AudioProcessor::isSequencerRunning() const
     return sequencer.isRunning();
 }
 
+int TTSS2AudioProcessor::getStepDivision (int stepIndex) const
+{
+    const int clamped = juce::jlimit (0, maxSteps - 1, stepIndex);
+    return (int) apvts.getRawParameterValue (ParamIDs::stepDivision (clamped))->load();
+}
+
+void TTSS2AudioProcessor::setStepDivision (int stepIndex, int divisionIndex)
+{
+    const int clamped = juce::jlimit (0, maxSteps - 1, stepIndex);
+    const int clampedDiv = juce::jlimit (0, 7, divisionIndex);
+    auto* param = apvts.getParameter (ParamIDs::stepDivision (clamped));
+    if (param != nullptr)
+    {
+        param->beginChangeGesture();
+        param->setValueNotifyingHost (param->convertTo0to1 ((float) clampedDiv));
+        param->endChangeGesture();
+    }
+}
+
 void TTSS2AudioProcessor::tryInitialSynthesis()
 {
     if (voicesReady.load() && prepared.load())
@@ -291,10 +310,14 @@ void TTSS2AudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
         for (int i = 0; i < maxSteps; ++i)
             stepStates[i] = apvts.getRawParameterValue (ParamIDs::stepEnabled (i))->load() > 0.5f;
 
-        // Step division: 0=1/1, 1=1/2, 2=1/2t, 3=1/4, 4=1/4t, 5=1/8, 6=1/8t, 7=1/16
-        int divIndex = (int) apvts.getRawParameterValue (ParamIDs::stepDivision)->load();
+        // Per-step divisions: 0=1/1, 1=1/2, 2=1/2t, 3=1/4, 4=1/4t, 5=1/8, 6=1/8t, 7=1/16
         const double divisions[] = { 4.0, 2.0, 4.0/3.0, 1.0, 2.0/3.0, 0.5, 1.0/3.0, 0.25 };
-        double beatsPerStep = divisions[juce::jlimit (0, 7, divIndex)];
+        double beatsPerStep[maxSteps];
+        for (int i = 0; i < maxSteps; ++i)
+        {
+            int divIndex = (int) apvts.getRawParameterValue (ParamIDs::stepDivision (i))->load();
+            beatsPerStep[i] = divisions[juce::jlimit (0, 7, divIndex)];
+        }
 
         sequencer.processBlock (buffer.getNumSamples(), bpm, numSteps, beatsPerStep, stepStates,
             [&] (int stepIndex, int sampleOffset)
@@ -344,6 +367,7 @@ void TTSS2AudioProcessor::getStateInformation (juce::MemoryBlock& destData)
             stepNode.setProperty ("volume", step.volume, nullptr);
             stepNode.setProperty ("trimThreshold", step.trimThreshold, nullptr);
             stepNode.setProperty ("enabled", step.enabled, nullptr);
+            stepNode.setProperty ("stepDivision", (int) apvts.getRawParameterValue (ParamIDs::stepDivision (i))->load(), nullptr);
             stepsTree.addChild (stepNode, -1, nullptr);
         }
     }
@@ -379,6 +403,10 @@ void TTSS2AudioProcessor::setStateInformation (const void* data, int sizeInBytes
                 step.volume = (float) stepNode.getProperty ("volume", 1.0f);
                 step.trimThreshold = (float) stepNode.getProperty ("trimThreshold", 0.001f);
                 step.enabled = (bool) stepNode.getProperty ("enabled", true);
+                step.stepDivision = (int) stepNode.getProperty ("stepDivision", 3); // default 1/4
+
+                // Restore per-step division APVTS param
+                setParameterPlainValue (apvts, ParamIDs::stepDivision (index), (float) step.stepDivision);
             }
         }
 

@@ -10,6 +10,7 @@ struct StepConfig
     float pitch = -1.0f;
     float volume = -1.0f;
     float trimThreshold = -1.0f;
+    int stepDivision = 3; // index into divisions[] (0=1/1, 1=1/2, 2=1/2t, 3=1/4, 4=1/4t, 5=1/8, 6=1/8t, 7=1/16)
 };
 
 struct ClipKey

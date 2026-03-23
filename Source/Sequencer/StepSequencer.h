@@ -33,7 +33,7 @@ public:
     int getCurrentStep() const { return currentStep; }
 
     void processBlock (int numSamples, double bpm, int numSteps,
-                       double beatsPerStep,
+                       const double* beatsPerStep,
                        const bool* stepEnabled,
                        StepTriggerCallback onTrigger);
 

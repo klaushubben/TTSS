@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg id="Layer_1" data-name="Layer 1" xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36">
+  <defs>
+    <style>
+      .cls-1 {
+        fill: #fff;
+      }
+
+      .cls-2 {
+        fill: #d0d2d3;
+      }
+    </style>
+  </defs>
+  <circle class="cls-2" cx="18" cy="18" r="18"/>
+  <polygon class="cls-1" points="19.0158 8.4 28.2 18 19.0158 27.6 19.0158 21.2568 7.8 21.2568 7.8 15.0858 19.0158 15.0858 19.0158 8.4"/>
+</svg>

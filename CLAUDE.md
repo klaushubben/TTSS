@@ -22,17 +22,17 @@ cp -r build/TTSS2_artefacts/Release/AU/TTSS2.component ~/Library/Audio/Plug-Ins/
 
 - **PluginProcessor** — Core: manages APVTS params, step configs, sequencer, clip repository, voice pool
 - **PluginEditor** — UI shell: step grid (left), speech bubble with TTS controls (right), global controls (bottom)
-- **StepConfig** — Per-step data: phrase, voiceId, rate, pitch, volume, trimThreshold, enabled
+- **StepConfig** — Per-step data: phrase, voiceId, rate, pitch, volume, trimThreshold, enabled, stepDivision
 - **ClipRepository** — Async TTS synthesis with caching by step config hash
 - **VoicePool** — Polyphonic playback of cached audio clips (max 32 voices)
-- **StepSequencer** — BPM-synced step advancement with configurable note divisions
+- **StepSequencer** — BPM-synced step advancement with per-step note divisions
 - **AVSpeechTTSEngine** — Obj-C++ bridge to AVSpeechSynthesizer, worker thread with task queue
 - **TTSControlsComponent** — Per-step editing UI (text input, voice selector, sliders)
-- **StepGridComponent** — Vertical column of step buttons with select/mute
+- **StepGridComponent** — Step grid with face select, numSteps, mute, and per-step timing rows
 
 ## Key patterns
 
-- **Per-step editing**: Only one step's params are "live" in APVTS at a time (the selected step). Switching steps saves current APVTS values to the old StepConfig, loads new StepConfig into APVTS.
+- **Per-step editing**: Only one step's rate/pitch/volume/trimThreshold are "live" in APVTS at a time (the selected step). Switching steps saves current APVTS values to the old StepConfig, loads new StepConfig into APVTS. Per-step division params (`stepDivision_N`) are independent — each step has its own APVTS param.
 - **buildRuntimeStepConfig()**: Merges stored config with live APVTS values for the selected step. Used at playback time and for synthesis requests.
 - **Synthesis debounce**: Text changes trigger a 300ms timer before synthesis to avoid excess TTS calls.
 - **MIDI gate**: Note-on starts sequencer, final note-off stops it. Polyphonic note tracking.
@@ -40,13 +40,13 @@ cp -r build/TTSS2_artefacts/Release/AU/TTSS2.component ~/Library/Audio/Plug-Ins/
 
 ## Parameters (Parameters.h)
 
-Global: numSteps (1-8), stepDivision (1/1 through 1/16 including triplets)
-Per-step: rate, pitch, volume, trimThreshold, stepEnabled_N
+Global: numSteps (1-8)
+Per-step: stepDivision_N (1/1 through 1/16 including triplets), rate, pitch, volume, trimThreshold, stepEnabled_N
 maxSteps = 8
 
 ## Assets
 
-SVGs in `assets/` — compiled via `juce_add_binary_data`. Speech bubble background + carat for playback indicator.
+SVGs in `assets/` — compiled via `juce_add_binary_data`. Speech bubble background + carat, Next/Next_grey arrows (used in numSteps row and timing row), speaker icons for mute row.
 
 ## Reference materials
 

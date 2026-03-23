@@ -65,7 +65,7 @@ TTSS2AudioProcessorEditor::TTSS2AudioProcessorEditor (TTSS2AudioProcessor& p)
 
     addAndMakeVisible (ttsControls);
     addAndMakeVisible (stepGrid);
-    addAndMakeVisible (timeSection);
+    // addAndMakeVisible (timeSection); // hidden — timing row in grid handles per-step division
 
     // Version label
 #ifdef TTSS2_VERSION_STRING

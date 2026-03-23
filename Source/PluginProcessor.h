@@ -64,6 +64,10 @@ public:
     void setStepVoiceId (int stepIndex, const juce::String& voiceId);
     bool stepHasContent (int stepIndex) const;
 
+    // Per-step division accessors
+    int getStepDivision (int stepIndex) const;
+    void setStepDivision (int stepIndex, int divisionIndex);
+
     // Playback state
     int getCurrentStep() const;
     bool isSequencerRunning() const;

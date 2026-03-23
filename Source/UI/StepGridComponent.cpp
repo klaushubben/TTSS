@@ -18,6 +18,7 @@ StepGridComponent::StepGridComponent (TTSS2AudioProcessor& processor)
     : proc (processor)
 {
     nextIcon = juce::Drawable::createFromImageData (BinaryData::Next_svg, BinaryData::Next_svgSize);
+    nextGreyIcon = juce::Drawable::createFromImageData (BinaryData::Next_grey_svg, BinaryData::Next_grey_svgSize);
     loopIcon = juce::Drawable::createFromImageData (BinaryData::Loop_svg, BinaryData::Loop_svgSize);
     speakerIcons[0] = juce::Drawable::createFromImageData (BinaryData::speakers01_svg, BinaryData::speakers01_svgSize);
     speakerIcons[1] = juce::Drawable::createFromImageData (BinaryData::speakers02_svg, BinaryData::speakers02_svgSize);
@@ -150,6 +151,69 @@ void StepGridComponent::paint (juce::Graphics& g)
             icon->draw (g, 1.0f);
         }
     }
+
+    // === Row 4: Timing division — bg + fraction text + emoji arrows ===
+    int timingY = muteY + muteRowHeight + timingGap;
+    static const char* divisionLabels[] = { "1/1", "1/2", "1/2T", "1/4", "1/4T", "1/8", "1/8T", "1/16" };
+
+    for (int i = 0; i < maxSteps; ++i)
+    {
+        if (i >= numSteps)
+            continue;
+
+        float colLeft = colW * (float) i;
+        float cx = colLeft + colW * 0.5f;
+        float top = (float) timingY;
+        int divIdx = proc.getStepDivision (i);
+
+        // Background pill — 10px narrower than column
+        auto cellBounds = juce::Rectangle<float> (colLeft + 7.0f, top, colW - 14.0f, (float) timingRowHeight);
+        g.setColour (juce::Colour (0xFFE8E8E8));
+        g.fillRoundedRectangle (cellBounds, 6.0f);
+
+        // Fraction text — upper portion, bold narrow
+        auto fracBounds = juce::Rectangle<float> (colW, 22.0f)
+                              .withCentre ({ cx, top + 11.0f });
+        g.setFont (juce::FontOptions ("Arial Narrow", 20.0f, juce::Font::bold));
+        g.setColour (juce::Colours::black);
+        g.drawText (divisionLabels[juce::jlimit (0, 7, divIdx)], fracBounds, juce::Justification::centred, false);
+
+        // Arrow icons — side by side with 5px gap, centred below fraction
+        float arrowSize = (float) numStepsRowHeight * 0.5f;
+        float arrowY = top + 22.0f;
+        float gap = 5.0f;
+        float pairW = arrowSize * 2.0f + gap;
+        float pairLeft = cx - pairW * 0.5f;
+        float acy = arrowY + arrowSize * 0.5f;
+
+        // Decrement (up arrow) — asset points right, rotate -90° to point up
+        {
+            float acx = pairLeft + arrowSize * 0.5f;
+            auto bounds = juce::Rectangle<float> (arrowSize, arrowSize).withCentre ({ acx, acy });
+            auto* icon = (divIdx > 0) ? nextIcon.get() : nextGreyIcon.get();
+            if (icon != nullptr)
+            {
+                juce::Graphics::ScopedSaveState save (g);
+                g.addTransform (juce::AffineTransform::rotation (juce::MathConstants<float>::halfPi, acx, acy));
+                icon->setTransformToFit (bounds, juce::RectanglePlacement::centred);
+                icon->draw (g, 1.0f);
+            }
+        }
+
+        // Increment (down arrow) — asset points right, rotate -90° to point down
+        {
+            float acx = pairLeft + arrowSize + gap + arrowSize * 0.5f;
+            auto bounds = juce::Rectangle<float> (arrowSize, arrowSize).withCentre ({ acx, acy });
+            auto* icon = (divIdx < 7) ? nextIcon.get() : nextGreyIcon.get();
+            if (icon != nullptr)
+            {
+                juce::Graphics::ScopedSaveState save (g);
+                g.addTransform (juce::AffineTransform::rotation (-juce::MathConstants<float>::halfPi, acx, acy));
+                icon->setTransformToFit (bounds, juce::RectanglePlacement::centred);
+                icon->draw (g, 1.0f);
+            }
+        }
+    }
 }
 
 void StepGridComponent::mouseDown (const juce::MouseEvent& e)
@@ -164,6 +228,7 @@ void StepGridComponent::mouseDown (const juce::MouseEvent& e)
     int faceY = getFaceRowY();
     int nsY = faceY + faceRowHeight + faceToNsGap;
     int muteY = nsY + numStepsRowHeight + muteGap;
+    int timingY = muteY + muteRowHeight + timingGap;
 
     if (e.y < faceY + faceRowHeight)
     {
@@ -199,6 +264,21 @@ void StepGridComponent::mouseDown (const juce::MouseEvent& e)
                 param->setValueNotifyingHost (current > 0.5f ? 0.0f : 1.0f);
                 param->endChangeGesture();
             }
+        }
+    }
+    else if (e.y >= timingY && e.y < timingY + timingRowHeight)
+    {
+        // Timing row — left half decrements (longer), right half increments (shorter)
+        if (clickedCol < numSteps)
+        {
+            int currentDiv = proc.getStepDivision (clickedCol);
+            float colLeft = colW * (float) clickedCol;
+            bool isRightHalf = ((float) e.x - colLeft) > colW * 0.5f;
+
+            int newDiv = isRightHalf ? currentDiv + 1 : currentDiv - 1;
+            newDiv = juce::jlimit (0, 7, newDiv);
+            if (newDiv != currentDiv)
+                proc.setStepDivision (clickedCol, newDiv);
         }
     }
 }

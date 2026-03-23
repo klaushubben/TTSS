@@ -36,13 +36,15 @@ public:
     float getStepCentreX (int stepIndex) const;
 
     // Row layout constants
-    static constexpr int faceRowHeight = 80;
+    static constexpr int faceRowHeight = 92;
     static constexpr int numStepsRowHeight = 34;
-    static constexpr int muteRowHeight = 52;
+    static constexpr int muteRowHeight = 42;
     static constexpr int faceToNsGap = -8; // numSteps row position
     static constexpr int muteGap = 2;
+    static constexpr int timingRowHeight = 40;
+    static constexpr int timingGap = 2;
 
-    int getTotalHeight() const { return faceRowHeight + faceToNsGap + numStepsRowHeight + muteGap + muteRowHeight; }
+    int getTotalHeight() const { return faceRowHeight + faceToNsGap + numStepsRowHeight + muteGap + muteRowHeight + timingGap + timingRowHeight; }
     int getFaceRowY() const { return 0; }
 
 private:
@@ -52,6 +54,7 @@ private:
     int lastNumSteps = -1;
 
     std::unique_ptr<juce::Drawable> nextIcon;
+    std::unique_ptr<juce::Drawable> nextGreyIcon;
     std::unique_ptr<juce::Drawable> loopIcon;
     std::unique_ptr<juce::Drawable> speakerIcons[4]; // 01-04 (volume levels)
     std::unique_ptr<juce::Drawable> speakerMuteIcon;

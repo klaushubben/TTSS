@@ -138,9 +138,9 @@ void TTSControlsComponent::resized()
     // Playback label — vertically and horizontally centered in the full area
     playbackLabel.setBounds (area.reduced (20, 0));
 
-    // Text input — centered, large
+    // Text input — centered, large, nudged 10px left
     int textH = 60;
-    auto textArea = area.removeFromTop (textH).reduced (20, 0);
+    auto textArea = area.removeFromTop (textH).reduced (20, 0).translated (-10, 0);
     textEditor.setBounds (textArea);
 
     area.removeFromTop (8);
@@ -148,7 +148,7 @@ void TTSControlsComponent::resized()
     // Voice row — SVG background with combo overlaying the grey right portion
     // SVG viewBox: 434.0243 x 44.047, grey fill starts at x=147.8054
     int voiceRowH = 44;
-    auto voiceRow = area.removeFromTop (voiceRowH).reduced (20, 0);
+    auto voiceRow = area.removeFromTop (voiceRowH).reduced (20, 0).translated (-10, 0);
     // Centre the SVG proportionally within the available width
     float svgAspect = 434.0243f / 44.047f;
     int svgW = juce::jmin (voiceRow.getWidth(), (int) (voiceRowH * svgAspect));
@@ -177,7 +177,7 @@ void TTSControlsComponent::resized()
     trimThresholdSlider.setBounds (trimRow.withSizeKeepingCentre (340 + emojiPad * 2, sliderH).translated (20, 0));
     area.removeFromTop (sliderGap);
     auto volRow = area.removeFromTop (sliderH);
-    volumeSlider.setBounds (volRow.withSizeKeepingCentre (349 + emojiPad * 2, sliderH).translated (40, 0));
+    volumeSlider.setBounds (volRow.withSizeKeepingCentre (349 + emojiPad * 2, sliderH).translated (50, 0));
 }
 
 void TTSControlsComponent::updateSliderEmoji()

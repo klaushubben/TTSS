@@ -41,7 +41,16 @@ int TimeSectionComponent::divisionIndexFromDenomAndTriplet (int denom, bool trip
 void TimeSectionComponent::paint (juce::Graphics& g)
 {
     auto area = getLocalBounds();
-    int currentDivision = (int) proc.apvts.getRawParameterValue (ParamIDs::stepDivision)->load();
+    int selectedStep = proc.getSelectedStepIndex();
+    if (selectedStep < 0)
+    {
+        // No step selected — draw disabled state
+        g.setColour (juce::Colours::grey.withAlpha (0.3f));
+        g.setFont (juce::FontOptions (20.0f));
+        g.drawText ("Select a step", area.toFloat(), juce::Justification::centred, false);
+        return;
+    }
+    int currentDivision = proc.getStepDivision (selectedStep);
     int denom = getDenomFromDivision (currentDivision);
     bool isTriplet = isTripletFromDivision (currentDivision);
 
@@ -153,8 +162,12 @@ void TimeSectionComponent::resized()
 
 void TimeSectionComponent::mouseDown (const juce::MouseEvent& e)
 {
+    int selectedStep = proc.getSelectedStepIndex();
+    if (selectedStep < 0)
+        return;
+
     auto pos = e.getPosition();
-    int currentDivision = (int) proc.apvts.getRawParameterValue (ParamIDs::stepDivision)->load();
+    int currentDivision = proc.getStepDivision (selectedStep);
     int denom = getDenomFromDivision (currentDivision);
     bool isTriplet = isTripletFromDivision (currentDivision);
 
@@ -165,13 +178,9 @@ void TimeSectionComponent::mouseDown (const juce::MouseEvent& e)
     if (upBtnBounds.contains (pos) && denomIdx > 0)
     {
         int newDenom = denomValues[denomIdx - 1];
-        // 1/16 has no triplet variant, so clear triplet if going to 1/1
         bool newTriplet = (newDenom == 1 || newDenom == 16) ? false : isTriplet;
         int newIdx = divisionIndexFromDenomAndTriplet (newDenom, newTriplet);
-        auto* param = proc.apvts.getParameter (ParamIDs::stepDivision);
-        param->beginChangeGesture();
-        param->setValueNotifyingHost (param->convertTo0to1 ((float) newIdx));
-        param->endChangeGesture();
+        proc.setStepDivision (selectedStep, newIdx);
         repaint();
     }
     else if (downBtnBounds.contains (pos) && denomIdx < numDenoms - 1)
@@ -179,22 +188,15 @@ void TimeSectionComponent::mouseDown (const juce::MouseEvent& e)
         int newDenom = denomValues[denomIdx + 1];
         bool newTriplet = (newDenom == 16) ? false : isTriplet;
         int newIdx = divisionIndexFromDenomAndTriplet (newDenom, newTriplet);
-        auto* param = proc.apvts.getParameter (ParamIDs::stepDivision);
-        param->beginChangeGesture();
-        param->setValueNotifyingHost (param->convertTo0to1 ((float) newIdx));
-        param->endChangeGesture();
+        proc.setStepDivision (selectedStep, newIdx);
         repaint();
     }
     else if (tripletBounds.contains (pos))
     {
-        // Toggle triplet — only available for 1/2, 1/4, 1/8
         if (denom != 1 && denom != 16)
         {
             int newIdx = divisionIndexFromDenomAndTriplet (denom, ! isTriplet);
-            auto* param = proc.apvts.getParameter (ParamIDs::stepDivision);
-            param->beginChangeGesture();
-            param->setValueNotifyingHost (param->convertTo0to1 ((float) newIdx));
-            param->endChangeGesture();
+            proc.setStepDivision (selectedStep, newIdx);
             repaint();
         }
     }

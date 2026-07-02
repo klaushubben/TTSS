@@ -23,16 +23,19 @@ TTSS2AudioProcessor::TTSS2AudioProcessor()
       apvts (*this, nullptr, "Parameters", createParameterLayout()),
       clipRepository (ttsEngine)
 {
-    // Initialize all steps with defaults
+    // Initialize all voices with defaults
     const char* defaultPhrases[] = { "one", "two", "three", "four", "five", "six", "seven", "eight" };
     for (int i = 0; i < maxSteps; ++i)
     {
         stepConfigs[(size_t) i].phrase = defaultPhrases[i];
         stepConfigs[(size_t) i].rate = 0.5f;
         stepConfigs[(size_t) i].pitch = 1.0f;
-        stepConfigs[(size_t) i].volume = 1.0f;
-        stepConfigs[(size_t) i].trimThreshold = 0.001f;
+        stepConfigs[(size_t) i].trimMs = 50.0f;
+        static const int defaultNotes[] = { 60, 62, 64, 65, 67, 69, 71, 72 };
+        stepConfigs[(size_t) i].midiNote = defaultNotes[i];
+        stepConfigs[(size_t) i].retrigger = true;
     }
+    activeVoiceSlot.fill (-1);
 
     synthesisTimer = std::make_unique<SynthesisDebounceTimer> (*this);
 
@@ -66,20 +69,30 @@ void TTSS2AudioProcessor::setParameterPlainValue (juce::AudioProcessorValueTreeS
 
 void TTSS2AudioProcessor::onVoicesReady (const std::vector<TTSVoiceInfo>& voiceList)
 {
-    voices = voiceList;
+    {
+        juce::SpinLock::ScopedLockType voiceLock (voicesLock);
+        voices = voiceList;
+    }
 
-    if (! voices.empty())
+    const auto defaultVoiceId = getDefaultVoiceId();
+    if (defaultVoiceId.isNotEmpty())
     {
         juce::SpinLock::ScopedLockType lock (stepConfigLock);
         for (auto& step : stepConfigs)
         {
             if (step.voiceId.isEmpty())
-                step.voiceId = voices.front().identifier;
+                step.voiceId = defaultVoiceId;
         }
     }
 
     voicesReady.store (true);
     tryInitialSynthesis();
+}
+
+std::vector<TTSVoiceInfo> TTSS2AudioProcessor::getVoices() const
+{
+    juce::SpinLock::ScopedLockType lock (voicesLock);
+    return voices;
 }
 
 int TTSS2AudioProcessor::getSelectedStepIndex() const
@@ -93,18 +106,75 @@ void TTSS2AudioProcessor::setSelectedStepIndex (int index)
     const int newIndex = (index < 0) ? -1 : juce::jlimit (0, maxSteps - 1, index);
     const int current = selectedStepIndex.load();
 
-    if (newIndex == current)
-        return;
-
-    // Save current step's APVTS values before switching
+    // Save current APVTS values to all grouped voices before switching
     if (current >= 0)
-        saveActiveToStep (current);
+        syncGroupedVoices();
 
     selectedStepIndex.store (newIndex);
+    selectedVoiceMask.store (newIndex >= 0 ? (uint8_t) (1 << newIndex) : 0);
 
-    // Load the new step's values into APVTS
+    // Load the new voice's values into APVTS
     if (newIndex >= 0)
         loadStepToActive (newIndex);
+}
+
+void TTSS2AudioProcessor::addVoiceToSelection (int index)
+{
+    const int clamped = juce::jlimit (0, maxSteps - 1, index);
+    const int primary = selectedStepIndex.load();
+
+    if (primary < 0)
+    {
+        // No current selection — treat as single select
+        setSelectedStepIndex (clamped);
+        return;
+    }
+
+    // Save current APVTS to all grouped voices first
+    syncGroupedVoices();
+
+    // Add new voice to the mask
+    selectedVoiceMask.fetch_or (static_cast<uint8_t> (1 << clamped));
+}
+
+uint8_t TTSS2AudioProcessor::getSelectedVoiceMask() const
+{
+    return selectedVoiceMask.load();
+}
+
+bool TTSS2AudioProcessor::isVoiceInGroup (int index) const
+{
+    if (index < 0 || index >= maxSteps)
+        return false;
+    return (selectedVoiceMask.load() & (1 << index)) != 0;
+}
+
+void TTSS2AudioProcessor::syncGroupedVoices()
+{
+    const int primary = selectedStepIndex.load();
+    if (primary < 0)
+        return;
+
+    // Read live APVTS values
+    float rate = apvts.getRawParameterValue (ParamIDs::rate)->load();
+    float pitch = apvts.getRawParameterValue (ParamIDs::pitch)->load();
+    float trimMs = apvts.getRawParameterValue (ParamIDs::trimMs)->load();
+
+    uint8_t mask = selectedVoiceMask.load();
+
+    juce::SpinLock::ScopedLockType lock (stepConfigLock);
+    for (int i = 0; i < maxSteps; ++i)
+    {
+        if ((mask & (1 << i)) != 0)
+        {
+            auto& step = stepConfigs[(size_t) i];
+            step.rate = rate;
+            step.pitch = pitch;
+            step.trimMs = trimMs;
+            step.enabled = apvts.getRawParameterValue (ParamIDs::stepEnabled (i))->load() > 0.5f;
+            // Phrase is NOT synced — stays individual per voice
+        }
+    }
 }
 
 void TTSS2AudioProcessor::saveActiveToStep (int stepIndex)
@@ -115,8 +185,7 @@ void TTSS2AudioProcessor::saveActiveToStep (int stepIndex)
     auto& step = stepConfigs[(size_t) clamped];
     step.rate = apvts.getRawParameterValue (ParamIDs::rate)->load();
     step.pitch = apvts.getRawParameterValue (ParamIDs::pitch)->load();
-    step.volume = apvts.getRawParameterValue (ParamIDs::volume)->load();
-    step.trimThreshold = apvts.getRawParameterValue (ParamIDs::trimThreshold)->load();
+    step.trimMs = apvts.getRawParameterValue (ParamIDs::trimMs)->load();
     step.enabled = apvts.getRawParameterValue (ParamIDs::stepEnabled (clamped))->load() > 0.5f;
 }
 
@@ -132,8 +201,7 @@ void TTSS2AudioProcessor::loadStepToActive (int stepIndex)
 
     setParameterPlainValue (apvts, ParamIDs::rate, step.rate);
     setParameterPlainValue (apvts, ParamIDs::pitch, step.pitch);
-    setParameterPlainValue (apvts, ParamIDs::volume, step.volume);
-    setParameterPlainValue (apvts, ParamIDs::trimThreshold, step.trimThreshold);
+    setParameterPlainValue (apvts, ParamIDs::trimMs, step.trimMs);
 }
 
 juce::String TTSS2AudioProcessor::getStepPhrase (int stepIndex) const
@@ -163,12 +231,17 @@ juce::String TTSS2AudioProcessor::getStepVoiceId (int stepIndex) const
     return stepConfigs[(size_t) clamped].voiceId;
 }
 
-void TTSS2AudioProcessor::setStepVoiceId (int stepIndex, const juce::String& voiceId)
+void TTSS2AudioProcessor::setStepVoiceId (int /*stepIndex*/, const juce::String& voiceId)
 {
-    const int clamped = juce::jlimit (0, maxSteps - 1, stepIndex);
+    uint8_t mask = selectedVoiceMask.load();
     {
         juce::SpinLock::ScopedLockType lock (stepConfigLock);
-        stepConfigs[(size_t) clamped].voiceId = voiceId;
+        // Apply to all grouped voices
+        for (int i = 0; i < maxSteps; ++i)
+        {
+            if ((mask & (1 << i)) != 0)
+                stepConfigs[(size_t) i].voiceId = voiceId;
+        }
     }
 
     triggerSynthesis();
@@ -183,33 +256,28 @@ bool TTSS2AudioProcessor::stepHasContent (int stepIndex) const
     return step.phrase.isNotEmpty() && ! defaults.contains (step.phrase);
 }
 
-int TTSS2AudioProcessor::getCurrentStep() const
+bool TTSS2AudioProcessor::isVoicePlaying (int voiceIndex) const
 {
-    return sequencer.getCurrentStep();
+    if (voiceIndex < 0 || voiceIndex >= maxSteps)
+        return false;
+
+    return (voicePool.getActiveStepMask() & (1u << voiceIndex)) != 0;
 }
 
-bool TTSS2AudioProcessor::isSequencerRunning() const
+uint32_t TTSS2AudioProcessor::getActiveVoiceMask() const
 {
-    return sequencer.isRunning();
+    return voicePool.getActiveStepMask();
 }
 
-int TTSS2AudioProcessor::getStepDivision (int stepIndex) const
+int TTSS2AudioProcessor::findVoiceForMidiNote (int midiNote) const
 {
-    const int clamped = juce::jlimit (0, maxSteps - 1, stepIndex);
-    return (int) apvts.getRawParameterValue (ParamIDs::stepDivision (clamped))->load();
-}
-
-void TTSS2AudioProcessor::setStepDivision (int stepIndex, int divisionIndex)
-{
-    const int clamped = juce::jlimit (0, maxSteps - 1, stepIndex);
-    const int clampedDiv = juce::jlimit (0, 7, divisionIndex);
-    auto* param = apvts.getParameter (ParamIDs::stepDivision (clamped));
-    if (param != nullptr)
+    for (int i = 0; i < maxSteps; ++i)
     {
-        param->beginChangeGesture();
-        param->setValueNotifyingHost (param->convertTo0to1 ((float) clampedDiv));
-        param->endChangeGesture();
+        int assignedNote = (int) apvts.getRawParameterValue (ParamIDs::voiceMidiNote (i))->load();
+        if (assignedNote == midiNote)
+            return i;
     }
+    return -1;
 }
 
 void TTSS2AudioProcessor::tryInitialSynthesis()
@@ -226,11 +294,8 @@ void TTSS2AudioProcessor::tryInitialSynthesis()
 void TTSS2AudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
     currentSampleRate = sampleRate;
-    activeMidiNotes = 0;
+    activeVoiceSlot.fill (-1);
     clipRepository.setOutputSampleRate (sampleRate);
-    sequencer.prepare (sampleRate);
-    sequencer.reset();
-    sequencer.stop();
     voicePool.reset();
 
     juce::dsp::ProcessSpec spec;
@@ -245,9 +310,7 @@ void TTSS2AudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 
 void TTSS2AudioProcessor::releaseResources()
 {
-    activeMidiNotes = 0;
-    sequencer.reset();
-    sequencer.stop();
+    activeVoiceSlot.fill (-1);
     voicePool.reset();
     clipRepository.clear();
     limiter.reset();
@@ -265,75 +328,79 @@ void TTSS2AudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
     juce::ScopedNoDenormals noDenormals;
     buffer.clear();
 
-    // Read BPM from host
-    double bpm = 120.0;
-    if (auto* playHead = getPlayHead())
-    {
-        if (auto pos = playHead->getPosition())
-        {
-            if (pos->getBpm())
-                bpm = *pos->getBpm();
-        }
-    }
-
-    // MIDI gate: first note-on starts sequencer, final note-off stops it.
+    // Process MIDI messages — each voice triggered by its assigned MIDI note
     for (const auto metadata : midiMessages)
     {
         auto msg = metadata.getMessage();
+        int sampleOffset = metadata.samplePosition;
+
         if (msg.isNoteOn())
         {
-            ++activeMidiNotes;
-            if (activeMidiNotes == 1)
+            int voiceIdx = findVoiceForMidiNote (msg.getNoteNumber());
+            if (voiceIdx >= 0)
             {
-                sequencer.reset();
-                sequencer.start();
+                bool enabled = apvts.getRawParameterValue (
+                    ParamIDs::stepEnabled (voiceIdx))->load() > 0.5f;
+                if (! enabled)
+                    continue;
+
+                auto config = buildRuntimeStepConfig (voiceIdx);
+                auto clip = clipRepository.getOrEnqueue (config);
+                if (clip != nullptr)
+                {
+                    int trimSamples = (int) (config.trimMs * 0.001f * (float) getSampleRate());
+                    bool retrig = apvts.getRawParameterValue (
+                        ParamIDs::voiceRetrigger (voiceIdx))->load() > 0.5f;
+
+                    if (retrig)
+                    {
+                        int oldSlot = activeVoiceSlot[(size_t) voiceIdx];
+                        if (voicePool.isSlotActiveForStep (oldSlot, voiceIdx))
+                            voicePool.stopVoice (oldSlot);
+
+                        activeVoiceSlot[(size_t) voiceIdx] =
+                            voicePool.triggerReturningSlot (std::move (clip), sampleOffset, 1.0f, voiceIdx, trimSamples);
+                    }
+                    else
+                    {
+                        voicePool.trigger (std::move (clip), sampleOffset, 1.0f, voiceIdx, trimSamples);
+                    }
+                }
             }
         }
         else if (msg.isNoteOff())
         {
-            activeMidiNotes = juce::jmax (0, activeMidiNotes - 1);
-            if (activeMidiNotes == 0)
-                sequencer.stop();
+            juce::ignoreUnused (msg);
         }
         else if (msg.isAllNotesOff() || msg.isAllSoundOff())
         {
-            activeMidiNotes = 0;
-            sequencer.stop();
+            voicePool.reset();
+            activeVoiceSlot.fill (-1);
+        }
+        else if (msg.isController())
+        {
+            int cc = msg.getControllerNumber();
+            int val = msg.getControllerValue();
+            // CC 80-87 = mute toggle for voices 0-7
+            if (cc >= 80 && cc <= 87)
+            {
+                int voiceIdx = cc - 80;
+                auto* param = apvts.getParameter (ParamIDs::stepEnabled (voiceIdx));
+                if (param != nullptr)
+                    param->setValueNotifyingHost ((val >= 64) ? 1.0f : 0.0f);
+            }
         }
     }
     midiMessages.clear();
 
-    if (sequencer.isRunning())
-    {
-        int numSteps = (int) apvts.getRawParameterValue (ParamIDs::numSteps)->load();
-        bool stepStates[maxSteps];
-        for (int i = 0; i < maxSteps; ++i)
-            stepStates[i] = apvts.getRawParameterValue (ParamIDs::stepEnabled (i))->load() > 0.5f;
-
-        // Per-step divisions: 0=1/1, 1=1/2, 2=1/2t, 3=1/4, 4=1/4t, 5=1/8, 6=1/8t, 7=1/16
-        const double divisions[] = { 4.0, 2.0, 4.0/3.0, 1.0, 2.0/3.0, 0.5, 1.0/3.0, 0.25 };
-        double beatsPerStep[maxSteps];
-        for (int i = 0; i < maxSteps; ++i)
-        {
-            int divIndex = (int) apvts.getRawParameterValue (ParamIDs::stepDivision (i))->load();
-            beatsPerStep[i] = divisions[juce::jlimit (0, 7, divIndex)];
-        }
-
-        sequencer.processBlock (buffer.getNumSamples(), bpm, numSteps, beatsPerStep, stepStates,
-            [&] (int stepIndex, int sampleOffset)
-            {
-                auto step = buildRuntimeStepConfig (stepIndex);
-                auto clip = clipRepository.getOrEnqueue (step);
-                if (clip != nullptr)
-                    voicePool.trigger (std::move (clip), sampleOffset, step.volume);
-            });
-    }
-
-    if (! sequencer.isRunning() && ! voicePool.hasActiveVoices())
+    if (! voicePool.hasActiveVoices())
         return;
 
-    voicePool.renderBlock (buffer, buffer.getNumSamples());
+    float voiceGains[maxSteps];
+    for (int i = 0; i < maxSteps; ++i)
+        voiceGains[i] = apvts.getRawParameterValue (ParamIDs::voiceVolume (i))->load();
 
+    voicePool.renderBlock (buffer, buffer.getNumSamples(), voiceGains);
     limiter.process (buffer);
 }
 
@@ -364,10 +431,10 @@ void TTSS2AudioProcessor::getStateInformation (juce::MemoryBlock& destData)
             stepNode.setProperty ("voiceId", step.voiceId, nullptr);
             stepNode.setProperty ("rate", step.rate, nullptr);
             stepNode.setProperty ("pitch", step.pitch, nullptr);
-            stepNode.setProperty ("volume", step.volume, nullptr);
-            stepNode.setProperty ("trimThreshold", step.trimThreshold, nullptr);
+            stepNode.setProperty ("trimMs", step.trimMs, nullptr);
             stepNode.setProperty ("enabled", step.enabled, nullptr);
-            stepNode.setProperty ("stepDivision", (int) apvts.getRawParameterValue (ParamIDs::stepDivision (i))->load(), nullptr);
+            stepNode.setProperty ("midiNote", step.midiNote, nullptr);
+            stepNode.setProperty ("retrigger", step.retrigger, nullptr);
             stepsTree.addChild (stepNode, -1, nullptr);
         }
     }
@@ -400,13 +467,16 @@ void TTSS2AudioProcessor::setStateInformation (const void* data, int sizeInBytes
                 step.voiceId = stepNode.getProperty ("voiceId", "").toString();
                 step.rate = (float) stepNode.getProperty ("rate", 0.5f);
                 step.pitch = (float) stepNode.getProperty ("pitch", 1.0f);
-                step.volume = (float) stepNode.getProperty ("volume", 1.0f);
-                step.trimThreshold = (float) stepNode.getProperty ("trimThreshold", 0.001f);
+                step.trimMs = (float) stepNode.getProperty ("trimMs", 50.0f);
                 step.enabled = (bool) stepNode.getProperty ("enabled", true);
-                step.stepDivision = (int) stepNode.getProperty ("stepDivision", 3); // default 1/4
+                static const int defaultNotes[] = { 60, 62, 64, 65, 67, 69, 71, 72 };
+                step.midiNote = (int) stepNode.getProperty ("midiNote", defaultNotes[index]);
+                step.retrigger = (bool) stepNode.getProperty ("retrigger", true);
 
-                // Restore per-step division APVTS param
-                setParameterPlainValue (apvts, ParamIDs::stepDivision (index), (float) step.stepDivision);
+                // Restore per-voice APVTS params
+                setParameterPlainValue (apvts, ParamIDs::voiceMidiNote (index), (float) step.midiNote);
+                if (auto* retrigParam = apvts.getParameter (ParamIDs::voiceRetrigger (index)))
+                    retrigParam->setValueNotifyingHost (step.retrigger ? 1.0f : 0.0f);
             }
         }
 
@@ -428,10 +498,8 @@ void TTSS2AudioProcessor::triggerSynthesis()
     if (selForSynth >= 0)
         saveActiveToStep (selForSynth);
 
-    const int numSteps = (int) apvts.getRawParameterValue (ParamIDs::numSteps)->load();
-
-    for (int stepIndex = 0; stepIndex < numSteps; ++stepIndex)
-        clipRepository.getOrEnqueue (buildRuntimeStepConfig (stepIndex));
+    for (int voiceIndex = 0; voiceIndex < maxSteps; ++voiceIndex)
+        clipRepository.getOrEnqueue (buildRuntimeStepConfig (voiceIndex));
 }
 
 bool TTSS2AudioProcessor::isStepRendering (int stepIndex) const
@@ -468,20 +536,27 @@ StepConfig TTSS2AudioProcessor::buildRuntimeStepConfig (int stepIndex) const
     }
 
     step.enabled = apvts.getRawParameterValue (ParamIDs::stepEnabled (clamped))->load() > 0.5f;
+    step.midiNote = (int) apvts.getRawParameterValue (ParamIDs::voiceMidiNote (clamped))->load();
+    step.retrigger = apvts.getRawParameterValue (ParamIDs::voiceRetrigger (clamped))->load() > 0.5f;
 
-    if (step.voiceId.isEmpty() && ! voices.empty())
-        step.voiceId = voices.front().identifier;
+    if (step.voiceId.isEmpty())
+        step.voiceId = getDefaultVoiceId();
 
     // For the selected step, read live APVTS values
     if (clamped == selectedStepIndex.load())
     {
         step.rate = apvts.getRawParameterValue (ParamIDs::rate)->load();
         step.pitch = apvts.getRawParameterValue (ParamIDs::pitch)->load();
-        step.volume = apvts.getRawParameterValue (ParamIDs::volume)->load();
-        step.trimThreshold = apvts.getRawParameterValue (ParamIDs::trimThreshold)->load();
+        step.trimMs = apvts.getRawParameterValue (ParamIDs::trimMs)->load();
     }
 
     return step;
+}
+
+juce::String TTSS2AudioProcessor::getDefaultVoiceId() const
+{
+    juce::SpinLock::ScopedLockType lock (voicesLock);
+    return voices.empty() ? juce::String() : voices.front().identifier;
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()

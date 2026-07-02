@@ -5,15 +5,22 @@ static constexpr int maxSteps = 8;
 
 namespace ParamIDs
 {
-    inline constexpr const char* voiceId   = "voiceId";
     inline constexpr const char* rate      = "rate";
     inline constexpr const char* pitch     = "pitch";
-    inline constexpr const char* volume    = "volume";
-    inline constexpr const char* trimThreshold = "trimThreshold";
-    inline constexpr const char* numSteps  = "numSteps";
-    inline juce::String stepDivision (int step)
+    inline constexpr const char* trimMs    = "trimMs";
+
+    inline juce::String voiceVolume (int index)
     {
-        return "stepDivision_" + juce::String (step);
+        return "voiceVolume_" + juce::String (index);
+    }
+    inline juce::String voiceMidiNote (int index)
+    {
+        return "voiceMidiNote_" + juce::String (index);
+    }
+
+    inline juce::String voiceRetrigger (int index)
+    {
+        return "voiceRetrigger_" + juce::String (index);
     }
 
     inline juce::String stepEnabled (int index)
@@ -25,12 +32,6 @@ namespace ParamIDs
 inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
 {
     std::vector<std::unique_ptr<juce::RangedAudioParameter>> params;
-
-    params.push_back (std::make_unique<juce::AudioParameterChoice> (
-        juce::ParameterID { ParamIDs::voiceId, 1 },
-        "Voice",
-        juce::StringArray { "Default" },
-        0));
 
     params.push_back (std::make_unique<juce::AudioParameterFloat> (
         juce::ParameterID { ParamIDs::rate, 1 },
@@ -44,30 +45,38 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout
         juce::NormalisableRange<float> (0.5f, 2.0f, 0.01f),
         1.0f));
 
-    params.push_back (std::make_unique<juce::AudioParameterFloat> (
-        juce::ParameterID { ParamIDs::volume, 1 },
-        "Volume",
-        juce::NormalisableRange<float> (0.0f, 1.0f, 0.01f),
-        1.0f));
+    for (int i = 0; i < maxSteps; ++i)
+    {
+        params.push_back (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { ParamIDs::voiceVolume (i), 1 },
+            "Voice " + juce::String (i + 1) + " Volume",
+            juce::NormalisableRange<float> (0.0f, 1.0f, 0.01f),
+            1.0f));
+    }
 
     params.push_back (std::make_unique<juce::AudioParameterFloat> (
-        juce::ParameterID { ParamIDs::trimThreshold, 1 },
-        "Trim Threshold",
-        juce::NormalisableRange<float> (0.0001f, 0.01f, 0.0001f),
-        0.001f));
+        juce::ParameterID { ParamIDs::trimMs, 1 },
+        "Trim Ms",
+        juce::NormalisableRange<float> (0.0f, 200.0f, 1.0f),
+        50.0f));
 
-    params.push_back (std::make_unique<juce::AudioParameterInt> (
-        juce::ParameterID { ParamIDs::numSteps, 1 },
-        "Steps",
-        1, maxSteps, 4));
+    {
+        static constexpr int defaultNotes[] = { 60, 62, 64, 65, 67, 69, 71, 72 };
+        for (int i = 0; i < maxSteps; ++i)
+        {
+            params.push_back (std::make_unique<juce::AudioParameterInt> (
+                juce::ParameterID { ParamIDs::voiceMidiNote (i), 1 },
+                "Voice " + juce::String (i + 1) + " MIDI Note",
+                0, 127, defaultNotes[i]));
+        }
+    }
 
     for (int i = 0; i < maxSteps; ++i)
     {
-        params.push_back (std::make_unique<juce::AudioParameterChoice> (
-            juce::ParameterID { ParamIDs::stepDivision (i), 1 },
-            "Step " + juce::String (i + 1) + " Length",
-            juce::StringArray { "1/1", "1/2", "1/2t", "1/4", "1/4t", "1/8", "1/8t", "1/16" },
-            3)); // default 1/4
+        params.push_back (std::make_unique<juce::AudioParameterBool> (
+            juce::ParameterID { ParamIDs::voiceRetrigger (i), 1 },
+            "Voice " + juce::String (i + 1) + " Retrigger",
+            true));
     }
 
     for (int i = 0; i < maxSteps; ++i)

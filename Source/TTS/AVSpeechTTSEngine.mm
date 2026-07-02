@@ -6,6 +6,9 @@ struct AVSpeechTTSEngine::Impl
 {
     std::atomic<TTSState> state { TTSState::Idle };
     std::unique_ptr<juce::Thread> workerThread;
+    std::atomic<uint64_t> cancelGeneration { 0 };
+    juce::SpinLock synthesizerLock;
+    AVSpeechSynthesizer* currentSynthesizer = nil;
 
     class WorkerThread : public juce::Thread
     {
@@ -116,7 +119,6 @@ void AVSpeechTTSEngine::synthesize (const juce::String& text,
                                      float rate,
                                      float pitch,
                                      float volume,
-                                     float trimThreshold,
                                      SynthesisCompleteCallback onComplete,
                                      ErrorCallback onError)
 {
@@ -132,12 +134,16 @@ void AVSpeechTTSEngine::synthesize (const juce::String& text,
     pimpl->worker.enqueue ([this,
                             textCopy = text,
                             voiceId = voiceIdentifier,
-                            r = rate, p = pitch, v = volume, t = trimThreshold,
+                            r = rate, p = pitch, v = volume,
+                            requestGeneration = pimpl->cancelGeneration.load(),
                             complete = std::move (onComplete),
                             error = std::move (onError)]()
     {
         @autoreleasepool
         {
+            if (requestGeneration != pimpl->cancelGeneration.load())
+                return;
+
             NSString* nsText = [NSString stringWithUTF8String: textCopy.toRawUTF8()];
             if (nsText == nil)
                 nsText = @"";
@@ -162,6 +168,12 @@ void AVSpeechTTSEngine::synthesize (const juce::String& text,
             utterance.volume = v;
 
             AVSpeechSynthesizer* synthesizer = [[AVSpeechSynthesizer alloc] init];
+            {
+                juce::SpinLock::ScopedLockType lock (pimpl->synthesizerLock);
+                if (requestGeneration != pimpl->cancelGeneration.load())
+                    return;
+                pimpl->currentSynthesizer = synthesizer;
+            }
 
             __block std::vector<float> collectedSamples;
             __block double nativeSampleRate = 0.0;
@@ -171,6 +183,13 @@ void AVSpeechTTSEngine::synthesize (const juce::String& text,
             [synthesizer writeUtterance: utterance
                        toBufferCallback: ^(AVAudioBuffer* _Nonnull buffer)
             {
+                if (requestGeneration != pimpl->cancelGeneration.load())
+                {
+                    [synthesizer stopSpeakingAtBoundary: AVSpeechBoundaryImmediate];
+                    dispatch_semaphore_signal (sem);
+                    return;
+                }
+
                 AVAudioPCMBuffer* pcm = (AVAudioPCMBuffer*) buffer;
 
                 if (pcm.frameLength == 0)
@@ -190,6 +209,17 @@ void AVSpeechTTSEngine::synthesize (const juce::String& text,
 
             // Wait with timeout (30 seconds for long text)
             long result = dispatch_semaphore_wait (sem, dispatch_time (DISPATCH_TIME_NOW, 30LL * NSEC_PER_SEC));
+            {
+                juce::SpinLock::ScopedLockType lock (pimpl->synthesizerLock);
+                if (pimpl->currentSynthesizer == synthesizer)
+                    pimpl->currentSynthesizer = nil;
+            }
+
+            if (requestGeneration != pimpl->cancelGeneration.load())
+            {
+                pimpl->state.store (TTSState::Idle);
+                return;
+            }
 
             if (result != 0)
             {
@@ -208,29 +238,10 @@ void AVSpeechTTSEngine::synthesize (const juce::String& text,
                 return;
             }
 
-            // Trim silence from start/end with runtime-adjustable threshold.
-            const float silenceThreshold = juce::jlimit (0.00001f, 0.1f, t);
-            int startSample = 0;
-            int endSample = (int) collectedSamples.size() - 1;
-
-            while (startSample < endSample && std::abs (collectedSamples[(size_t)startSample]) < silenceThreshold)
-                ++startSample;
-            while (endSample > startSample && std::abs (collectedSamples[(size_t)endSample]) < silenceThreshold)
-                --endSample;
-
-            int trimmedLength = endSample - startSample + 1;
-
-            if (trimmedLength <= 0)
-            {
-                pimpl->state.store (TTSState::Error);
-                if (error)
-                    error ("TTS produced only silence");
-                return;
-            }
-
-            // Build AudioBuffer
-            juce::AudioBuffer<float> audioBuffer (1, trimmedLength);
-            audioBuffer.copyFrom (0, 0, collectedSamples.data() + startSample, trimmedLength);
+            // Build AudioBuffer — return full untrimmed buffer (trimming is now at playback time)
+            int totalLength = (int) collectedSamples.size();
+            juce::AudioBuffer<float> audioBuffer (1, totalLength);
+            audioBuffer.copyFrom (0, 0, collectedSamples.data(), totalLength);
 
             pimpl->state.store (TTSState::Ready);
 
@@ -242,7 +253,15 @@ void AVSpeechTTSEngine::synthesize (const juce::String& text,
 
 void AVSpeechTTSEngine::cancelSynthesis()
 {
+    pimpl->cancelGeneration.fetch_add (1);
     pimpl->worker.clearQueue();
+
+    {
+        juce::SpinLock::ScopedLockType lock (pimpl->synthesizerLock);
+        if (pimpl->currentSynthesizer != nil)
+            [pimpl->currentSynthesizer stopSpeakingAtBoundary: AVSpeechBoundaryImmediate];
+    }
+
     pimpl->state.store (TTSState::Idle);
 }
 

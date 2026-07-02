@@ -42,14 +42,12 @@ ClipHandle ClipRepository::getOrEnqueue (const StepConfig& step)
 
     const float rate = juce::jlimit (0.0f, 1.0f, step.rate);
     const float pitch = juce::jlimit (0.5f, 2.0f, step.pitch);
-    const float trimThreshold = juce::jlimit (0.0001f, 0.01f, step.trimThreshold);
 
     ttsEngine.synthesize (step.phrase,
                           step.voiceId,
                           rate,
                           pitch,
                           1.0f,
-                          trimThreshold,
                           [this, key, generation] (juce::AudioBuffer<float>&& buffer, double fromSampleRate)
                           {
                               handleSynthesisComplete (key, generation, std::move (buffer), fromSampleRate);

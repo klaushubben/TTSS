@@ -8,9 +8,9 @@ struct StepConfig
     juce::String voiceId;
     float rate = -1.0f;
     float pitch = -1.0f;
-    float volume = -1.0f;
-    float trimThreshold = -1.0f;
-    int stepDivision = 3; // index into divisions[] (0=1/1, 1=1/2, 2=1/2t, 3=1/4, 4=1/4t, 5=1/8, 6=1/8t, 7=1/16)
+    float trimMs = -1.0f;
+    int midiNote = 60;    // MIDI note that triggers this voice (0-127)
+    bool retrigger = true; // true = restart on re-trigger, false = layer new voice
 };
 
 struct ClipKey
@@ -19,7 +19,6 @@ struct ClipKey
     juce::String voiceId;
     int rateMilli = 500;
     int pitchMilli = 1000;
-    int trimThresholdMicro = 1000;
 
     static ClipKey fromStepConfig (const StepConfig& step)
     {
@@ -28,7 +27,6 @@ struct ClipKey
         key.voiceId = step.voiceId;
         key.rateMilli = juce::roundToInt (step.rate * 1000.0f);
         key.pitchMilli = juce::roundToInt (step.pitch * 1000.0f);
-        key.trimThresholdMicro = juce::roundToInt (step.trimThreshold * 1000000.0f);
         return key;
     }
 
@@ -37,8 +35,7 @@ struct ClipKey
         return phrase == other.phrase
             && voiceId == other.voiceId
             && rateMilli == other.rateMilli
-            && pitchMilli == other.pitchMilli
-            && trimThresholdMicro == other.trimThresholdMicro;
+            && pitchMilli == other.pitchMilli;
     }
 };
 
@@ -57,7 +54,6 @@ struct ClipKeyHasher
         combine ((std::size_t) key.voiceId.hashCode64());
         combine ((std::size_t) key.rateMilli);
         combine ((std::size_t) key.pitchMilli);
-        combine ((std::size_t) key.trimThresholdMicro);
 
         return h;
     }

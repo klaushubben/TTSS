@@ -15,7 +15,6 @@ public:
                      float rate,
                      float pitch,
                      float volume,
-                     float trimThreshold,
                      SynthesisCompleteCallback onComplete,
                      ErrorCallback onError) override;
 

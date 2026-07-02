@@ -7,7 +7,6 @@
 #include "Audio/ClipRepository.h"
 #include "Audio/VoicePool.h"
 #include "Audio/Limiter.h"
-#include "Sequencer/StepSequencer.h"
 #include "Sequencer/StepConfig.h"
 #include <array>
 
@@ -50,12 +49,16 @@ public:
     void triggerSynthesis();
     bool isStepRendering (int stepIndex) const;
 
-    const std::vector<TTSVoiceInfo>& getVoices() const { return voices; }
+    std::vector<TTSVoiceInfo> getVoices() const;
     bool areVoicesReady() const { return voicesReady.load(); }
 
-    // Step selection for per-step editing
+    // Voice selection for per-voice editing
     int getSelectedStepIndex() const;
     void setSelectedStepIndex (int index);
+    void addVoiceToSelection (int index);
+    uint8_t getSelectedVoiceMask() const;
+    bool isVoiceInGroup (int index) const;
+    void syncGroupedVoices();
 
     // Per-step accessors
     juce::String getStepPhrase (int stepIndex) const;
@@ -64,13 +67,10 @@ public:
     void setStepVoiceId (int stepIndex, const juce::String& voiceId);
     bool stepHasContent (int stepIndex) const;
 
-    // Per-step division accessors
-    int getStepDivision (int stepIndex) const;
-    void setStepDivision (int stepIndex, int divisionIndex);
-
-    // Playback state
-    int getCurrentStep() const;
-    bool isSequencerRunning() const;
+    // Voice playback state (for UI)
+    bool isVoicePlaying (int voiceIndex) const;
+    uint32_t getActiveVoiceMask() const;
+    int findVoiceForMidiNote (int midiNote) const;
 
     StepConfig getStepConfig (int stepIndex) const;
     void setStepConfig (int stepIndex, const StepConfig& config);
@@ -86,9 +86,9 @@ private:
     AVSpeechTTSEngine ttsEngine;
     ClipRepository clipRepository;
     VoicePool voicePool;
-    StepSequencer sequencer;
     Limiter limiter;
 
+    mutable juce::SpinLock voicesLock;
     std::vector<TTSVoiceInfo> voices;
     std::atomic<bool> voicesReady { false };
     std::atomic<bool> prepared { false };
@@ -97,7 +97,11 @@ private:
     mutable juce::SpinLock stepConfigLock;
     std::array<StepConfig, maxSteps> stepConfigs;
     std::atomic<int> selectedStepIndex { 0 };
-    int activeMidiNotes = 0;
+    std::atomic<uint8_t> selectedVoiceMask { 1 }; // bitmask of grouped voices
+
+    std::array<int, maxSteps> activeVoiceSlot {};
+
+    juce::String getDefaultVoiceId() const;
 
     double currentSampleRate = 44100.0;
 

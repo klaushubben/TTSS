@@ -1,6 +1,6 @@
-# TTSS2 — Text-to-Speech Step Sequencer
+# TTSS2 — Text-to-Speech Voice Grid Instrument
 
-AU/Standalone audio plugin for macOS. Uses Apple's AVSpeechSynthesizer to generate speech clips, arranged in a step sequencer triggered by MIDI input.
+AU/Standalone audio plugin for macOS. Uses Apple's `AVSpeechSynthesizer` to generate cached speech clips, triggered per voice by MIDI note.
 
 ## Build
 
@@ -20,42 +20,117 @@ cp -r build/TTSS2_artefacts/Release/AU/TTSS2.component ~/Library/Audio/Plug-Ins/
 
 ## Architecture
 
-- **PluginProcessor** — Core: manages APVTS params, step configs, sequencer, clip repository, voice pool
-- **PluginEditor** — UI shell: step grid (left), speech bubble with TTS controls (right), global controls (bottom)
-- **StepConfig** — Per-step data: phrase, voiceId, rate, pitch, volume, trimThreshold, enabled, stepDivision
-- **ClipRepository** — Async TTS synthesis with caching by step config hash
-- **VoicePool** — Polyphonic playback of cached audio clips (max 32 voices)
-- **StepSequencer** — BPM-synced step advancement with per-step note divisions
-- **AVSpeechTTSEngine** — Obj-C++ bridge to AVSpeechSynthesizer, worker thread with task queue
-- **TTSControlsComponent** — Per-step editing UI (text input, voice selector, sliders)
-- **StepGridComponent** — Step grid with face select, numSteps, mute, and per-step timing rows
+- **PluginProcessor** — Core runtime: APVTS parameters, per-voice `StepConfig` state, voice selection/grouping, clip repository, voice pool, limiter
+- **PluginEditor** — UI shell: cloud speech area above, 8-voice grid below
+- **StepConfig** — Per-voice state: `phrase`, `voiceId`, `rate`, `pitch`, `trimMs`, `enabled`, `midiNote`, `retrigger`
+- **ClipRepository** — Async TTS synthesis and cache keyed by `(phrase, voiceId, rate, pitch)`
+- **VoicePool** — Polyphonic playback of cached clips, render-time per-voice gain, active-voice tracking
+- **AVSpeechTTSEngine** — Obj-C++ bridge to `AVSpeechSynthesizer`, background worker queue, cancellable in-flight synthesis
+- **TTSControlsComponent** — Selected-voice editor UI: phrase, voice selector, generate button, rate/pitch/trim sliders
+- **VoiceGridComponent** — 8-voice grid UI: selection/grouping, mute, per-voice volume, MIDI note assignment, retrigger mode, playback/rendering status
+
+## Current interaction model
+
+- **MIDI-triggered voices**: each of the 8 voices is triggered by its assigned MIDI note, not by a transport sequencer
+- **Nullable selection**: selecting a voice loads its synth settings into the shared APVTS controls; deselecting enters playback-display mode
+- **Grouped editing**: shift-click in the voice grid adds voices to the edit group; rate/pitch/trim and voice selection apply to the current group
+- **Per-voice phrase**: phrase text is not group-synced; it stays individual to each voice
+- **Retrigger vs layer**:
+  - `retrigger = true`: new note restarts that voice's clip
+  - `retrigger = false`: new note layers another playback voice
 
 ## Key patterns
 
-- **Per-step editing**: Only one step's rate/pitch/volume/trimThreshold are "live" in APVTS at a time (the selected step). Switching steps saves current APVTS values to the old StepConfig, loads new StepConfig into APVTS. Per-step division params (`stepDivision_N`) are independent — each step has its own APVTS param.
-- **buildRuntimeStepConfig()**: Merges stored config with live APVTS values for the selected step. Used at playback time and for synthesis requests.
-- **Synthesis debounce**: Text changes trigger a 300ms timer before synthesis to avoid excess TTS calls.
-- **MIDI gate**: Note-on starts sequencer, final note-off stops it. Polyphonic note tracking.
-- **Thread safety**: SpinLock guards stepConfigs array (accessed from audio + UI threads).
+- **Selected-voice APVTS swapping**: only the selected voice's `rate`, `pitch`, and `trimMs` are live in APVTS. Switching selection saves current values back into `StepConfig`, then loads the newly selected voice's values.
+- **Grouped parameter sync**: `syncGroupedVoices()` pushes live APVTS values into every currently grouped voice.
+- **Runtime config resolution**: `buildRuntimeStepConfig()` merges stored `StepConfig` state with live APVTS values for the selected voice.
+- **Per-voice render gain**: `voiceVolume_N` is applied during playback in `VoicePool`; volume is not baked into synthesis or cache keys.
+- **Phrase synthesis debounce**: phrase edits trigger a 300ms debounce timer before regeneration.
+- **Cache reuse**: clips are shared across voices when phrase/voice/rate/pitch match.
 
-## Parameters (Parameters.h)
+## Threading and safety
 
-Global: numSteps (1-8)
-Per-step: stepDivision_N (1/1 through 1/16 including triplets), rate, pitch, volume, trimThreshold, stepEnabled_N
-maxSteps = 8
+- `stepConfigs` is protected by `stepConfigLock`
+- `voices` is published through a copy-return API under `voicesLock`
+- `VoicePool` owns playback lifetime and publishes an atomic active-step bitmask for UI state
+- UI playback indicators are based on actual active voices, not MIDI-held state
+- Retrigger stop logic validates that a saved playback slot still belongs to the same voice before stopping it
+- `AVSpeechTTSEngine::cancelSynthesis()` clears queued work and stops the current synthesizer if synthesis is in flight
+
+## Parameters (`Source/Parameters.h`)
+
+Shared selected-voice parameters:
+- `rate`
+- `pitch`
+- `trimMs`
+
+Per-voice parameters (`N = 0..7`):
+- `voiceVolume_N`
+- `voiceMidiNote_N`
+- `voiceRetrigger_N`
+- `stepEnabled_N`
+
+Constant:
+- `maxSteps = 8`
+
+## UI structure
+
+Window: **600×780px**. Split at y=380: cloud area above, voice grid below.
+
+- **Top / cloud area** (y 0–380): `TTSControlsComponent` — selected-voice controls or playback label when nothing is selected
+- **Bottom / grid area** (y 380+): `VoiceGridComponent` — rows top to bottom:
+  - Face row (emoji state, selection/grouping)
+  - Mute row
+  - Volume sliders (vertical, per-voice)
+  - MIDI note up/down controls
+  - Retrigger/layer toggle row
+
+Background layers in `PluginEditor::paint()` (bottom to top):
+1. `gridpaper_bg.png` — tiled across full window
+2. `under_cloud@2x.png` — drawn at 0.5×, bottom-anchored at y=380
+3. `lilbubbles@2x.png` — drawn at 0.5×, centred on selected voice column (only when a voice is selected)
+4. `params_bg@2x.png` — drawn at 0.5×, top-left origin, full overlay
+5. `voices_bg@2x.png` — drawn at 0.5×, centred horizontally in the lower half
+
+Timer rates: `VoiceGridComponent` at 30 Hz; `TTSControlsComponent` and `PluginEditor` at 15 Hz.
+
+## Accessibility notes
+
+- `TTSControlsComponent` uses real JUCE controls for the editable area, so the phrase field, combo box, and button are in a better place for accessibility than custom-painted equivalents
+- `VoiceGridComponent` is still heavily custom-painted; note names, state faces, and several visual indicators are drawn in `paint()`, which means accessibility exposure is currently limited
+- If accessibility becomes a priority, the first place to improve is the lower voice grid by exposing more of its state through real components or explicit accessibility handlers
 
 ## Assets
 
-SVGs in `assets/` — compiled via `juce_add_binary_data`. Speech bubble background + carat, Next/Next_grey arrows (used in numSteps row and timing row), speaker icons for mute row.
+UI assets compiled via `juce_add_binary_data` in `CMakeLists.txt`. All current assets are `@2x` PNGs drawn at `0.5×` in code. BinaryData name: drop `@`, keep `2x`, append `_png` (e.g. `under_cloud@2x.png` → `BinaryData::under_cloud2x_png`).
+
+- `assets/v3/gridpaper_bg.png` — tiled background (only v3 asset still in use)
+- `assets/v6/under_cloud@2x.png` — cloud shape behind top controls
+- `assets/v6/lilbubbles@2x.png` — thought bubble floating over selected voice
+- `assets/v6/params_bg@2x.png` — full-window parameter area overlay
+- `assets/v6/voices_bg@2x.png` — background panel behind voice grid
+- `assets/v6/unmuted@2x.png` / `mutedmonkey@2x.png` — mute row icons
+- `assets/v6/up@2x.png` / `down@2x.png` — MIDI note increment buttons
+- `assets/v6/generate_enabled@2x.png` / `generate_disabled@2x.png` — generate button states
+- `assets/v6/layers@2x.png` / `retrig@2x.png` — retrigger mode toggle icons
+
+`assets/v4/` and `assets/v5/` are SVG iteration artifacts — not compiled.
+
+## Build and packaging notes
+
+- Version auto-increments patch number on source changes via the `AutoVersion` CMake target
+- macOS deployment target: 12.0
+- Architectures: `arm64;x86_64`
+- AU installer/signing is behind `TTSS2_BUILD_INSTALLER`
+- Default build formats: `AU` and `Standalone`
 
 ## Reference materials
 
-- `REFERENCE/voices.csv` — Comprehensive macOS TTS voice database with identifiers, availability, emoji associations
-- `REFERENCE/TTSS layout grab.png` — Layout design reference (from Illustrator)
-- `REFERENCE/emoji matrix.png` — Emoji exploration for step button states
+- `REFERENCE/voices.csv` — macOS TTS voice identifiers / availability
+- `REFERENCE/TTSS layout grab.png` — layout reference
+- `REFERENCE/emoji matrix.png` — emoji exploration for voice states
 
 ## Notes
 
-- LSP may show "juce not found" errors — these are false; build works fine
-- Version auto-increments patch number on source changes (AutoVersion CMake target)
-- macOS deployment target: 12.0 (arm64 + x86_64 universal)
+- LSP may show JUCE include resolution issues even when the project builds correctly
+- This repo is currently optimized for rapid UI iteration around the voice-grid instrument workflow

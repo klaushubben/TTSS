@@ -110,6 +110,63 @@ inline juce::String getVolumeEmoji (float normalised)
 }
 
 //==============================================================================
+// VoiceVolumeSliderLnf — vertical slider, 4px round-capped track, black rect
+// handle with white percentage text. Designed for per-voice column use.
+//==============================================================================
+class VoiceVolumeSliderLnf : public juce::LookAndFeel_V4
+{
+public:
+    void drawLinearSlider (juce::Graphics& g, int x, int y, int width, int height,
+                           float sliderPos, float /*minSliderPos*/, float /*maxSliderPos*/,
+                           const juce::Slider::SliderStyle, juce::Slider& slider) override
+    {
+        float centreX = (float) x + (float) width * 0.5f;
+        float trackTop    = (float) y;
+        float trackBottom = (float) (y + height);
+
+        // Track — 4px stroke, round caps
+        juce::Path trackPath;
+        trackPath.startNewSubPath (centreX, trackTop);
+        trackPath.lineTo (centreX, trackBottom);
+        g.setColour (juce::Colour (0xFF231f20));
+        g.strokePath (trackPath,
+                      juce::PathStrokeType (4.0f,
+                                            juce::PathStrokeType::curved,
+                                            juce::PathStrokeType::rounded));
+
+        // Handle — black rectangle, 40% smaller than original 16px
+        float handleW = (float) width - 2.0f;
+        float handleH = 10.0f;
+        auto handleBounds = juce::Rectangle<float> (handleW, handleH)
+                                .withCentre ({ centreX, sliderPos });
+
+        g.setColour (juce::Colours::black);
+        g.fillRect (handleBounds);
+
+        // Volume percentage readout — white text centred in handle
+        int pct = juce::roundToInt (slider.getValue() * 100.0f);
+        g.setColour (juce::Colours::white);
+        g.setFont (juce::FontOptions (7.0f));
+        g.drawText (juce::String (pct) + "%", handleBounds, juce::Justification::centred, false);
+    }
+
+    juce::Slider::SliderLayout getSliderLayout (juce::Slider& slider) override
+    {
+        auto layout = juce::LookAndFeel_V4::getSliderLayout (slider);
+        layout.textBoxBounds = {};
+        layout.sliderBounds = layout.sliderBounds.reduced (0, 5); // half handle height
+        return layout;
+    }
+
+    juce::Label* createSliderTextBox (juce::Slider&) override
+    {
+        auto* label = new juce::Label();
+        label->setVisible (false);
+        return label;
+    }
+};
+
+//==============================================================================
 // Rate emoji thresholds (with flip flags)
 //==============================================================================
 struct RateEmojiEntry

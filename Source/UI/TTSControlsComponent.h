@@ -1,18 +1,17 @@
 #pragma once
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <juce_audio_processors/juce_audio_processors.h>
+#include <memory>
 #include "../PluginProcessor.h"
 #include "EmojiLookAndFeel.h"
 #include "BinaryData.h"
 
 //==============================================================================
-// v2 TTSControlsComponent — positioned inside the speech bubble area
-//   - Text input with dotted underline, large font, centered
-//   - Voice selector: "MY NAME IS:" + pill-shaped dropdown
-//   - Rate slider: emoji handle (🐌🐢🦎🦋🐝), solid black track
-//   - Trim slider: emoji handle (✂️), dashed left / solid right track
-//   - Volume slider: emoji handle (🔇🔈🔉🔊), solid black track
-//   - No pitch slider, no text readouts
+// TTSControlsComponent — speech bubble control panel for the selected voice
+//   - Voice selector + generate button
+//   - Phrase text input with dotted underline
+//   - Rate / pitch / trim sliders with readouts
+//   - Playback label shown when no voice is selected
 //==============================================================================
 class TTSControlsComponent : public juce::Component,
                               public juce::Timer
@@ -28,28 +27,26 @@ public:
 private:
     TTSS2AudioProcessor& proc;
 
-    juce::TextEditor textEditor;
-    juce::ComboBox voiceCombo;
     juce::Label voiceLabel;
-    std::unique_ptr<juce::Drawable> voiceBackground;
+    juce::TextEditor textEditor;
+    juce::Label saysLabel;
+    juce::ComboBox voiceCombo;
+    juce::ImageButton generateButton;
 
-    juce::Slider rateSlider, volumeSlider, trimThresholdSlider;
+    juce::Slider rateSlider, pitchSlider, trimMsSlider;
+    juce::Label rateReadout, pitchReadout, trimReadout;
 
-    EmojiSliderLookAndFeel rateLnf, volumeLnf, trimLnf;
+    EmojiSliderLookAndFeel rateLnf, pitchLnf, trimLnf;
 
     // Playback mode — centered read-only text showing the current playing phrase
     juce::Label playbackLabel;
 
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>
-        rateAttach, volumeAttach, trimThresholdAttach;
+        rateAttach, pitchAttach, trimMsAttach;
 
     bool voicesPopulated = false;
     int lastSelectedStep = -1;
-
-    std::unique_ptr<juce::Drawable> volSpeakerIcons[4]; // speakers 01-04
-    std::unique_ptr<juce::Drawable> volSpeakerMute;
-
-    juce::Rectangle<int> voiceRowBounds; // cached for paint()
+    uint8_t lastGroupMask = 0;
 
     void updateSliderEmoji();
 

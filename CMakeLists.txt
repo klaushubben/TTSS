@@ -45,34 +45,25 @@ target_sources(TTSS2
         Source/TTS/AVSpeechTTSEngine.mm
         Source/Audio/ClipRepository.cpp
         Source/Audio/VoicePool.cpp
-        Source/UI/StepGridComponent.cpp
+        Source/UI/VoiceGridComponent.cpp
         Source/UI/TTSControlsComponent.cpp
-        Source/UI/TimeSectionComponent.cpp
 )
 
 juce_add_binary_data(TTSS2_Assets
     SOURCES
-        assets/bubblebackground.svg
-        assets/bubblebackground_v2.svg
-        assets/cloud_bubble.svg
-        assets/oval_bubble.svg
-        assets/Num1.svg
-        assets/Num2.svg
-        assets/Num3.svg
-        assets/Num4.svg
-        assets/SpeechBubble_carat.svg
-        assets/TrackNumBG_fill.svg
-        assets/TrackNumBG.svg
-        assets/Next.svg
-        assets/Next_grey.svg
-        assets/Loop.svg
-        assets/lilbubbles.svg
-        assets/speakers-01.svg
-        assets/speakers-02.svg
-        assets/speakers-03.svg
-        assets/speakers-04.svg
-        assets/speakers-mute.svg
-        assets/voiceBackground.svg
+        assets/v3/gridpaper_bg.png
+        assets/v6/under_cloud@2x.png
+        assets/v6/lilbubbles@2x.png
+        assets/v6/params_bg@2x.png
+        assets/v6/voices_bg@2x.png
+        assets/v6/unmuted@2x.png
+        assets/v6/mutedmonkey@2x.png
+        assets/v6/up@2x.png
+        assets/v6/down@2x.png
+        assets/v6/generate_enabled@2x.png
+        assets/v6/generate_disabled@2x.png
+        assets/v6/layers@2x.png
+        assets/v6/retrig@2x.png
 )
 
 target_compile_features(TTSS2 PUBLIC cxx_std_17)
